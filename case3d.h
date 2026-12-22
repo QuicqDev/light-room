@@ -905,7 +905,7 @@ void openCasePreview(HWND owner)
     window = std::make_unique<Window>();
     HWND hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW, wc.lpszClassName,
-        L"3D   \u00b7   Space: pause fans   \u00b7   Drag: orbit   \u00b7   Wheel: zoom   \u00b7   Double-click: reset",
+        L"3D preview   \u00b7   Space: pause fans   \u00b7   Drag: orbit   \u00b7   Wheel: zoom   \u00b7   Double-click: reset",
         WS_OVERLAPPEDWINDOW, placement.left, placement.top, placement.right - placement.left,
         placement.bottom - placement.top, owner, nullptr, wc.hInstance, nullptr);
     if (!hwnd)
