@@ -4,41 +4,46 @@
 <h1 align="center">Light Control Room</h1>
 <p align="center">Control your GPU, case lighting and 24 RAM LEDs from the Windows tray.</p>
 <p align="center">
-  <a href="https://github.com/QuicqDev/light-room/releases/latest"><img alt="Download for Windows x64" src="https://img.shields.io/badge/Download-Windows%20x64-087F73?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom-Setup.exe"><img alt="Download for Windows x64" src="https://img.shields.io/badge/Download-Windows%20x64-087F73?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
   <a href="https://github.com/QuicqDev/light-room/actions/workflows/windows.yml"><img alt="Windows CI" src="https://img.shields.io/github/actions/workflow/status/QuicqDev/light-room/windows.yml?branch=main&amp;style=flat-square&amp;label=Windows%20CI"></a>
   <a href="https://github.com/QuicqDev/light-room/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/QuicqDev/light-room?style=flat-square&amp;label=version&amp;color=5865D8"></a>
 </p>
 
-**[Windows installer](https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom.msi)** · [Portable ZIP](https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom-portable.zip) · [Setup details](THIRD_PARTY.md)
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp; · &nbsp;
+  <a href="#supported-hardware">Hardware</a> &nbsp; · &nbsp;
+  <a href="#lighting">Lighting</a> &nbsp; · &nbsp;
+  <a href="#tray-and-startup">Startup</a> &nbsp; · &nbsp;
+  <a href="THIRD_PARTY.md">Setup details</a>
+</p>
 
-The compact editor works offline. Open **Preview** to try lighting on an interactive 3D case. Editing a scene changes the preview only until you click **Apply**.
-
-<p align="center"><img src="assets/editor.png" width="42%" alt="Compact lighting controls with a hue ring and device toggles"> <img src="assets/case.png" width="49%" alt="Case preview showing Stack on two individually lit RAM sticks"></p>
-
-## Supported hardware
-
-| Device | What you can control |
-| --- | --- |
-| Gigabyte GeForce RTX 4070 Ti SUPER AERO OC | GPU color and onboard effects |
-| Gigabyte Z790 UD AX | Motherboard lighting headers as one group |
-| Two Corsair Dominator Platinum RGB DDR5 modules (CMT) | 12 LEDs per stick and onboard effects |
-
-This build targets these specific controllers. Fan speeds and NZXT lighting stay with their existing software.
+<p align="center">
+  <img src="assets/editor.png" width="44%" alt="Compact lighting editor with device toggles, hue ring and 3D preview button">
+  &nbsp;
+  <img src="assets/case.png" width="52%" alt="3D preview of a white case with cyan fans and pink and purple RAM">
+</p>
 
 ## Quick start
 
-1. **Choose a package.** The MSI installs a Start menu shortcut and downloads a verified copy of OpenRGB during setup. For portable use, extract the ZIP into a writable folder and run `Setup-OpenRGB.cmd` once. Both need internet during setup. The standalone EXE is for users who already have the supported OpenRGB build.
-2. **For RAM control**, LightControlRoom-Setup.exe includes the signed PawnIO installer and skips compatible installations. If using the MSI, ZIP or standalone app, install [PawnIO](https://pawnio.eu/) separately. Windows asks for administrator approval when applying RAM changes. The preview needs neither a driver nor administrator access.
-3. **Scan devices.** Exit OpenRGB, SignalRGB, RGB Fusion and iCUE first. NZXT CAM can stay open. Use **Restart as admin** to detect RAM.
-4. **Pick a scene.** Select the device cards you want, choose **Glacier**, **Sunset**, **Aurora**, **Rainbow** or **Lights off**, then click **Apply**.
+1. **Install.** Run `LightControlRoom-Setup.exe` and approve the Windows prompt. Setup reuses compatible OpenRGB files or downloads a verified copy from Codeberg. It includes the signed [PawnIO](https://pawnio.eu/) driver installer for RAM and skips compatible installations.
+2. **Scan.** Close OpenRGB, SignalRGB, RGB Fusion and iCUE. NZXT CAM can stay open. Choose **Restart as admin** for RAM detection, then **Scan devices**.
+3. **Preview and apply.** Select your devices and pick a color or scene. Open **3D preview** to see it before you click **Apply**. The editor and preview work offline without a driver or admin access.
 
 <details>
-<summary>Verify downloads and troubleshoot OpenRGB detection</summary>
+<summary>Other downloads and verification</summary>
+
+| Package | When to use it |
+| --- | --- |
+| [MSI](https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom.msi) | Install the app and provision OpenRGB without installing PawnIO. |
+| [Portable ZIP](https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom-portable.zip) | Extract into a writable folder and run `Setup-OpenRGB.cmd` once. |
+| [Standalone EXE](https://github.com/QuicqDev/light-room/releases/latest/download/LightControlRoom.exe) | Use your existing supported OpenRGB build. |
+
+These alternatives require a separate PawnIO installation for RAM. Keep shared dependencies when uninstalling if other apps use them.
 
 Check the release notes for signing status. Compare the first hash below with `SHA256SUMS.txt` from the release. The second checks a manual OpenRGB install. For the MSI use `$env:ProgramFiles\Light Control Room\OpenRGB\OpenRGB.exe`.
 
 ```powershell
-Get-FileHash .\LightControlRoom.msi
+Get-FileHash .\LightControlRoom-Setup.exe
 Get-FileHash "$env:ProgramFiles\OpenRGB\OpenRGB.exe"
 ```
 
@@ -52,26 +57,45 @@ The supported build is [OpenRGB 1.1, 8e16de2](https://codeberg.org/OpenRGB/OpenR
 
 </details>
 
-## Make it yours
+## Supported hardware
 
-**Turn off just the RAM**<br>
-Select only **Memory** → **Off** → **Apply**. This switches both sticks to static black and leaves the other devices alone.
+| Device | What you can control |
+| --- | --- |
+| Gigabyte GeForce RTX 4070 Ti SUPER AERO OC | GPU color and onboard effects |
+| Gigabyte Z790 UD AX | Motherboard lighting headers as one group |
+| Two Corsair Dominator Platinum RGB DDR5 modules (CMT) | 12 LEDs per stick and onboard effects |
 
-**Paint individual LEDs**<br>
-Choose **Memory → Custom LEDs**. Set each color individually or use **Fill**, **Copy**, **Mirror** or **Static spectrum**. Choose **Use preview → Apply**. Reopen **Edit 24 LEDs** to make changes. LED numbering follows OpenRGB order, which may differ from physical left and right.
+This build targets these specific controllers. Fan speeds and NZXT lighting stay with their existing software.
 
-**Preview the case**<br>
-Click **Preview**, drag to orbit, scroll to zoom and double-click to reset. Press **Space** in the preview to pause or resume the blades. Fans turn at a visual six RPM. This never changes hardware speeds. The case illustrates the supported layout. The rear fan, three side fans and three bottom fans share the motherboard header color. The top radiator fans and cooler stay under NZXT CAM control. Hardware effects are approximations. Closing the preview frees its rendering buffers.
+## Lighting
 
-**Animate the RAM**<br>
-Select **Memory → Water** for overlapping waves or **Stack** for falling segments that fill and drain each stick. Pick a secondary shade, click **Set second color**, then pick the main shade. Adjust **Speed** and preview before applying. These original effects use the same 24 color samples for the preview and the hardware, with separate playback clocks.
+**3D preview**<br>
+Drag to orbit, scroll to zoom and double-click to reset. Press **Space** to pause the fans. They turn at 6 RPM in the preview only. The rear, side and bottom fans share the case color. The top radiator fans and cooler stay under NZXT CAM. Closing the preview frees its rendering buffers.
 
-Applied Water and Stack need the app running. **Apply to tray** keeps playback active with the editor hidden. Elevated windows offer **Apply and minimize** instead. A dedicated helper streams to a RAM-only OpenRGB server on a temporary loopback port at about 22 frames per second. The SDK has no authentication, so other programs on the same computer can connect during playback. Applying a static RAM color or onboard effect stops streaming. Quitting stops updates and may leave the last frame lit. To go dark, apply **Off** before quitting.
+**Water and Stack**<br>
+Choose **Memory → Water** for overlapping waves or **Stack** for falling segments that fill and drain each stick. Pick a shade, click **Set second color**, then choose the main color and speed. **Apply to tray** keeps the animation running. Elevated windows offer **Apply and minimize**.
 
-For effects that run on the modules, try **Ocean**, **Embers**, Rain or Visor. Flashing effects can produce rapid flashes.
+**Custom LEDs**<br>
+Open **Memory → Custom LEDs**. Pick a numbered LED to change its color, mirror one stick onto the other or start with **Static spectrum**. Choose **Use preview → Apply**. Numbering follows OpenRGB order and can differ from physical left and right.
 
-**Mix device colors**<br>
+<p align="center">
+  <img src="assets/ram.png" width="54%" alt="Two rows of twelve individually editable RAM LEDs with mirrored rainbow colors">
+  &nbsp;
+  <img src="assets/color-picker.png" width="41%" alt="Color picker for a single LED showing the hex field and brightness slider">
+</p>
+
+<details>
+<summary>Mix colors, turn off just the RAM or troubleshoot playback</summary>
+
 The ring, hex field and sliders edit all selected devices. Edit one group at a time, then select the groups together and click **Apply**. The ring shows the first selection and the dots show individual colors.
+
+To turn off both sticks, select only **Memory → Off → Apply**. The GPU and case keep their current colors.
+
+Water and Stack use the same 24 color samples in the preview and on the hardware, with separate clocks. Onboard effects are approximations in the preview. For effects that run on the modules, try Ocean, Embers, Rain or Visor. Flashing effects can produce rapid flashes.
+
+A helper streams to a RAM-only OpenRGB server on a temporary loopback port at about 22 frames per second. The SDK has no authentication, so other programs on the same computer can connect during playback. Applying a static RAM color or onboard effect stops streaming. Quitting can leave the last frame lit. Apply **Off** first to leave the sticks dark.
+
+</details>
 
 ## Tray and startup
 
