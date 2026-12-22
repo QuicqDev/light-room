@@ -1,59 +1,89 @@
-# <img src="assets/logo.svg" width="40" height="40" alt=""> Light Control Room
+<p align="center">
+  <img src="assets/logo.svg" width="84" height="84" alt="">
+</p>
+<h1 align="center">Light Control Room</h1>
+<p align="center">Control your GPU, case lighting and 24 RAM LEDs from the Windows tray.</p>
+<p align="center">
+  <a href="https://github.com/QuicqDev/light-room/releases/latest"><img alt="Download for Windows x64" src="https://img.shields.io/badge/Download-Windows%20x64-087F73?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/QuicqDev/light-room/actions/workflows/windows.yml"><img alt="Windows CI" src="https://img.shields.io/github/actions/workflow/status/QuicqDev/light-room/windows.yml?branch=main&amp;style=flat-square&amp;label=Windows%20CI"></a>
+  <a href="https://github.com/QuicqDev/light-room/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/QuicqDev/light-room?style=flat-square&amp;label=version&amp;color=5865D8"></a>
+</p>
 
-[![Windows CI](https://github.com/QuicqDev/light-room/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/QuicqDev/light-room/actions/workflows/windows.yml)
-[![Latest release](https://img.shields.io/github/v/release/QuicqDev/light-room?label=version)](https://github.com/QuicqDev/light-room/releases/latest)
-· [Download for Windows x64](https://github.com/QuicqDev/light-room/releases/latest)
+> [!IMPORTANT]
+> **Lighting requires OpenRGB 1.1 build `8e16de2`.** The app opens without it, but scanning and applying colors won’t work. RAM control also requires PawnIO. Both are separate downloads.
 
-Set lighting on a Gigabyte GPU, motherboard headers and two Corsair RAM sticks from a small native Windows app. Pick colors independently, apply a scene across devices, or turn just the RAM off. OpenRGB runs briefly for each operation. The app stays available in the Windows notification area without polling the hardware or rendering effects in the background.
+## Supported hardware
 
-## Check compatibility first
+| Device | What you can control |
+| --- | --- |
+| Gigabyte GeForce RTX 4070 Ti SUPER AERO OC | GPU color and onboard effects |
+| Gigabyte Z790 UD AX | Motherboard lighting headers as one group |
+| Two Corsair Dominator Platinum RGB DDR5 modules (CMT) | 12 LEDs per stick and onboard effects |
 
-This is a hardware-specific build. The detector list and OpenRGB executable are pinned to the following setup.
+This build targets these specific controllers. Fan speeds and NZXT lighting stay with their existing software.
 
-| Device | Supported target | Control |
-| --- | --- | --- |
-| GPU | Gigabyte GeForce RTX 4070 Ti SUPER AERO OC | Direct color and onboard effects |
-| Motherboard | Gigabyte Z790 UD AX | Lighting headers together |
-| Memory | Two Corsair Dominator Platinum RGB DDR5 modules (CMT) | 24 individual LED colors and hardware effects |
+## Quick start
 
-Fan speeds and NZXT lighting stay with their existing controllers. The app cannot count fans attached to a header.
+1. **[Download the latest release](https://github.com/QuicqDev/light-room/releases/latest).** Choose the **MSI** for a Start menu shortcut or the **EXE** to run directly.
+2. **Set up [OpenRGB](https://openrgb.org/releases.html).** Place the matching Windows x64 distribution, including its DLLs and modules, in `C:\Program Files\OpenRGB`. For RAM, install [PawnIO](https://pawnio.eu/) too.
+3. **Scan devices.** Exit OpenRGB, SignalRGB, RGB Fusion and iCUE first. NZXT CAM can stay open. Use **Restart as admin** to detect RAM.
+4. **Pick a scene.** Select the device cards you want, choose **Glacier**, **Sunset**, **Aurora**, **Rainbow** or **Lights off**, then click **Apply**.
 
-## Install
+<details>
+<summary>Verify downloads and troubleshoot OpenRGB detection</summary>
 
-1. Download **LightControlRoom.msi** for a machine-wide installation with a Start menu shortcut, or **LightControlRoom.exe** to run directly. Check the release notes for signing status. Compare the download with **SHA256SUMS.txt** using PowerShell, for example `Get-FileHash .\LightControlRoom.msi`.
-2. Install the matching [OpenRGB](https://openrgb.org/releases.html) Windows x64 distribution with its DLLs and modules in `C:\Program Files\OpenRGB`. The app checks the system Program Files directory first and falls back to `F:\Programs\openrgb`. Neither download bundles OpenRGB or drivers.
-3. For RAM control, install [PawnIO](https://pawnio.eu/) and approve the Windows administrator prompt when applying a memory change. **Restart as admin** also allows an elevated scan and repeated edits.
-4. Exit SignalRGB, OpenRGB, RGB Fusion and iCUE before using the app. NZXT CAM can stay open. Click **Scan devices** to check detection.
+Check the release notes for signing status. Compare the first hash below with `SHA256SUMS.txt` from the release. The second checks OpenRGB itself.
 
-The required OpenRGB version is **1.1 build 8e16de2**. Check the executable itself with `Get-FileHash "$env:ProgramFiles\OpenRGB\OpenRGB.exe"`. Other builds will be rejected even if their version labels match.
+```powershell
+Get-FileHash .\LightControlRoom.msi
+Get-FileHash "$env:ProgramFiles\OpenRGB\OpenRGB.exe"
+```
+
+The app checks Program Files first, then `F:\Programs\openrgb`. It rejects other OpenRGB builds even if their version labels match. The expected SHA-256 is
 
 ```text
 E26AE71162795A8ABCFB90C05C1572A00BA06CA63B886ACA57392A0138963B1E
 ```
 
-## Set the lights
+OpenRGB runs briefly for each operation. Keep its own interface closed so both apps don’t try to control the same devices.
 
-- **Turn off just the RAM** by selecting only **Memory**, choosing **Off**, then clicking **Apply**. This clears any animated mode and sends black to both modules individually in Direct mode. Both sticks were visually confirmed off on the target machine.
-- **Use a scene** by selecting the device cards you want and choosing Glacier, Sunset, Aurora, Rainbow or Lights off. The ring, hex field, presets and sliders edit all selected devices. The ring shows the first selection and the dots show individual colors.
-- **Mix colors** by editing one group at a time, then selecting the desired groups together before applying. For two-color RAM effects, choose the secondary shade, click **Set second color**, then pick the primary shade. Rainbow effects supply their own colors. Flashing effects can produce rapid flashes.
-- **Apply** keeps the window open. **Apply and exit** closes after success. A successful apply merges selected devices into the saved scene. To exclude a group from future restores, deselect it and choose **Scenes > Restore only selected devices**.
+</details>
 
-## Customize the RAM
+## Make it yours
 
-Open the menu under **Memory** and choose **Custom LEDs**. Set a separate static color for each of the 12 LEDs on each stick, or use **Fill**, **Copy**, **Mirror** or **Static spectrum**. Click **Use preview** and then **Apply**. Reopen **Edit 24 LEDs** to revise the layout. The numbers follow OpenRGB device and LED order, which can differ from physical left and right.
+**Turn off just the RAM**<br>
+Select only **Memory** → **Off** → **Apply**. This switches both sticks to static black and leaves the other devices alone.
 
-For motion, try **Ocean** (blue and teal Color Wave), **Embers** (warm Color Pulse), Rain, Visor or Sequential. The pinned [Corsair driver](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/8e16de2/Controllers/CorsairDRAMController/RGBController_CorsairDRAM.cpp) does not expose iCUE Water or Stack animations. The custom LED editor sends a still pattern using Direct mode.
+**Paint individual LEDs**<br>
+Choose **Memory → Custom LEDs**. Set each color individually or use **Fill**, **Copy**, **Mirror** or **Static spectrum**. Choose **Use preview → Apply**. Reopen **Edit 24 LEDs** to make changes. LED numbering follows OpenRGB order, which may differ from physical left and right.
 
-## Taskbar, tray and startup
+**Add motion**<br>
+Try **Ocean** for a blue and teal wave or **Embers** for a warm pulse. For two-color effects, pick the secondary shade, click **Set second color**, then pick the primary shade. The custom LED editor creates static patterns. The [Corsair controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/blob/8e16de2/Controllers/CorsairDRAMController/RGBController_CorsairDRAM.cpp) doesn’t expose Water or Stack. Flashing effects can produce rapid flashes.
 
-The taskbar shows the bulb icon while the window is visible. Closing or minimizing the standard window hides it in the notification area. Look under **Show hidden icons** if Windows puts it in the overflow. Click the bulb to reopen, or right-click and choose **Exit** to quit. **Apply and exit** also quits after a successful apply. Elevated windows exit on close.
+**Mix device colors**<br>
+The ring, hex field and sliders edit all selected devices. Edit one group at a time, then select the groups together and click **Apply**. The ring shows the first selection and the dots show individual colors.
 
+## Tray and startup
 
-Enable **Sign-in + wake** to start the tray at sign-in and restore your saved scene after sign-in or resume. Windows runs a per-user startup entry and a Task Scheduler task triggered by Power-Troubleshooter event 1. Recovery waits five seconds and retries failed groups once after three seconds. RAM requires administrator approval each time. Direct colors can reset after power loss.
+Close or minimize the window to keep the bulb in the Windows notification area. Check **Show hidden icons** if needed. Click the bulb to reopen or right-click → **Exit** to quit. **Apply and exit** quits after a successful apply. Elevated windows exit on close.
 
-Open the app to see the last sign-in and wake command results. A successful result means the commands completed. Check the LEDs separately. **Disable recovery and exit the tray before moving or uninstalling the app** so the startup entry and wake task are removed. Preferences remain under `HKCU\Software\LightControlRoom`.
+Enable **Sign-in + wake** to start the tray at sign-in and restore saved lighting after login or resume. Windows asks for administrator approval each time RAM is restored. The idle tray doesn’t poll the hardware.
 
-## Build and test
+<details>
+<summary>Saved scenes, recovery and uninstalling</summary>
+
+A successful apply merges the selected groups into the saved scene. To exclude a group, deselect it and choose **Scenes → Restore only selected devices**.
+
+Recovery uses a per-user Run entry and a scheduled task for Power-Troubleshooter event 1. It waits five seconds and retries failed groups once after three seconds. The app shows the last command results. Check the LEDs separately, especially after power loss.
+
+**Disable recovery and exit the tray before moving or uninstalling the app.** This removes the startup entry and wake task. Preferences remain under `HKCU\Software\LightControlRoom`.
+
+</details>
+
+## Development
+
+<details>
+<summary>Build, test and use the command line</summary>
 
 Install Visual Studio 2019 or 2022 Build Tools with Desktop development with C++ and the Windows SDK. From PowerShell in the repository root, run
 
@@ -71,7 +101,11 @@ The self-test returns zero on success. It exercises the hidden UI, detector conf
 | `/startup-status` | Returns zero if the Run entry matches this executable. |
 | `/restore`, `/wake` | Apply the saved scene and update the corresponding result. Failures use the device bits above or 16 for a general error. |
 
-## Package and release
+</details>
+
+<details>
+<summary>Package, release and sign Windows builds</summary>
+
 
 Run `pwsh -File .\packaging\build.ps1 -Version 0.2.0` to compile, self-test, download checksum-pinned WiX 3.14.1 and produce the EXE, MSI and checksums in `dist\`.
 
@@ -88,3 +122,5 @@ Tag builds support [Microsoft Artifact Signing](https://github.com/Azure/artifac
 3. Define the GitHub Actions repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. Set `WINDOWS_SIGNING` to `enabled` once the identity is ready. Without this opt-in, release notes mark downloads unsigned.
 
 Windows checks publisher trust and [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) separately. Even a valid signature can leave a reputation prompt on a new download. RAM access still requires administrator approval.
+
+</details>
