@@ -20,27 +20,21 @@ void showScene(HWND w)
         wstring title = light.mode ? effects[g][light.mode].name : L"Static";
         if (g == 2 && light.mode == customRamMode)
             title = L"Custom LEDs";
-        SetDlgItemTextW(w, 70 + g, (title + L"  \u2304").c_str());
+        SetDlgItemTextW(w, 70 + g, title.c_str());
         InvalidateRect(GetDlgItem(w, 40 + g), nullptr, FALSE);
     }
-    SetDlgItemTextW(w, 73, (L"Speed  " + to_wstring(first.speed) + L"%  \u2304").c_str());
+    SetDlgItemTextW(w, 73, (L"Speed  " + to_wstring(first.speed) + L"%").c_str());
     SetDlgItemTextW(w, 74, scene.device[2].mode == customRamMode ? L"Edit 24 LEDs..." : L"Set second color");
     InvalidateRect(GetDlgItem(w, 74), nullptr, FALSE);
+    bool playback = selected[2] ? streamed(scene.device[2].mode) : (!testing && liveRam::active());
+    SetDlgItemTextW(w, 52, !playback ? L"Apply and exit" : admin() ? L"Apply and minimize" : L"Apply to tray");
+    notifyPreview();
 }
 int choose(HWND w, int id, vector<wstring> choices, int checked = -1)
 {
-    HMENU menu = CreatePopupMenu();
-    int index = 0;
-    for (const auto &text : choices)
-    {
-        AppendMenuW(menu, MF_STRING | (index == checked ? MF_CHECKED : 0), index + 1, text.c_str());
-        index++;
-    }
-    RECT r;
-    GetWindowRect(GetDlgItem(w, id), &r);
-    int result = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, r.left, r.bottom, 0, w, nullptr);
-    DestroyMenu(menu);
-    return result - 1;
+    RECT anchor{};
+    GetWindowRect(GetDlgItem(w, id), &anchor);
+    return darkMenu(w, anchor, choices, checked, id);
 }
 void effectMenu(HWND w, int id)
 {
@@ -53,9 +47,9 @@ void effectMenu(HWND w, int id)
             choices.emplace_back(choices.empty() ? L"Static" : m.name);
         if (g == 2)
         {
-            choices[customRamMode] = L"Custom LEDs... (static)";
-            choices.emplace_back(L"Ocean   /   Color Wave");
-            choices.emplace_back(L"Embers   /   Color Pulse");
+            choices[customRamMode] = L"Custom LEDs...";
+            choices.emplace_back(L"Ocean   /   Wave");
+            choices.emplace_back(L"Embers   /   Pulse");
         }
         int pick = choose(w, id, choices, light.mode);
         if (pick < 0)
@@ -66,10 +60,15 @@ void effectMenu(HWND w, int id)
                 showScene(w);
             return;
         }
-        if (g == 2 && pick > int(customRamMode))
+        if (g == 2 && pick >= int(effects[g].size()))
         {
-            light = pick == 11 ? Lighting{4, 25, 0x0040ff, 0x00ffcd} : Lighting{2, 25, 0xff3600, 0xffae22};
+            light = pick == int(effects[g].size()) ? Lighting{4, 25, 0x0040ff, 0x00ffcd} : Lighting{2, 25, 0xff3600, 0xffae22};
             pick = int(light.mode);
+        }
+        if (g == 2 && streamed(pick) && !light.primary)
+        {
+            light.primary = pick == waterMode ? 0x0030bb : 0xff3722;
+            light.secondary = pick == waterMode ? 0x13ffda : 0x8d3cff;
         }
         light.mode = pick;
         selected[g] = true;
@@ -81,10 +80,15 @@ void effectMenu(HWND w, int id)
     }
     else if (id == 73)
     {
-        int pick = choose(w, id, {L"Very slow  10%", L"Slow  25%", L"Medium  50%", L"Fast  75%", L"Very fast  100%"});
+        constexpr DWORD values[] = {10, 25, 50, 75, 100};
+        int current = -1;
+        for (int i = 0; i < 5; ++i)
+            if (values[i] == scene.device[firstGroup()].speed)
+                current = i;
+        int pick = choose(w, id, {L"Very slow    10%", L"Slow    25%", L"Medium    50%", L"Fast    75%",
+                                  L"Very fast    100%"}, current);
         if (pick < 0)
             return;
-        int values[] = {10, 25, 50, 75, 100};
         for (int g = 0; g < 3; g++)
             if (selected[g])
                 scene.device[g].speed = values[pick];
@@ -104,8 +108,8 @@ void effectMenu(HWND w, int id)
     else
     {
         int pick = choose(w, id,
-                          {L"Glacier   /   ice blue", L"Sunset   /   amber and rose", L"Aurora   /   teal and violet",
-                           L"Rainbow   /   automatic", L"Lights off", L"Restore only selected devices..."});
+                          {L"Glacier", L"Sunset", L"Aurora",
+                           L"Rainbow", L"Lights off", L"Restore only selected devices..."});
         if (pick < 0)
             return;
         if (pick == 5)

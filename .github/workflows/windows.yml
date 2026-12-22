@@ -37,6 +37,9 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
           .\packaging\build.ps1 -Version $version -Stage Compile
           "APP_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Test preview rendering and streaming with simulated RAM
+        shell: cmd
+        run: call test-stream.cmd
       - name: Authenticate with Azure via OIDC
         if: env.SIGN == 'true'
         uses: azure/login@v3.1.0
@@ -69,12 +72,26 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+      - name: Bundle the final MSI and verified PawnIO installer
+        shell: pwsh
+        run: .\packaging\build.ps1 -Version $env:APP_VERSION -Stage Setup
+      - name: Sign Setup with Microsoft Artifact Signing
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\LightControlRoom-Setup.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
       - name: Verify signatures and generate checksums
         id: verify
         shell: pwsh
         run: |
           if ($env:SIGN -eq 'true') {
-            foreach ($path in 'dist\LightControlRoom.exe','dist\LightControlRoom.msi') {
+            foreach ($path in 'dist\LightControlRoom.exe','dist\LightControlRoom.msi','dist\LightControlRoom-Setup.exe') {
               $signature = Get-AuthenticodeSignature $path
               if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
                 throw "Missing or invalid timestamped signature on $path"
@@ -83,22 +100,23 @@ jobs:
           }
           .\packaging\build.ps1 -Stage Checksums
           "signed=$env:SIGN" >> $env:GITHUB_OUTPUT
-      - name: Verify installer contents
+      - name: Verify Setup, MSI, portable ZIP and pinned OpenRGB download without installing
         shell: pwsh
-        run: |
-          $target = Join-Path $env:RUNNER_TEMP 'extracted'
-          $process = Start-Process msiexec.exe -ArgumentList "/a `"$PWD\dist\LightControlRoom.msi`" /qn TARGETDIR=`"$target`"" -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode) { throw "MSI extraction failed $($process.ExitCode)" }
-          $files = @(Get-ChildItem $target -Recurse -Filter LightControlRoom.exe)
-          if ($files.Count -ne 1 -or (Get-FileHash $files[0].FullName).Hash -ne (Get-FileHash dist\LightControlRoom.exe).Hash) {
-            throw 'MSI payload differs from the standalone EXE'
-          }
+        run: .\packaging\verify.ps1
+      - name: Smoke test MSI installation and removal on a disposable runner
+        if: github.event_name == 'push'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        shell: pwsh
+        run: .\packaging\smoke-msi.ps1
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: light-control-room-x64
           path: |
+            dist/LightControlRoom-Setup.exe
             dist/LightControlRoom.exe
             dist/LightControlRoom.msi
+            dist/LightControlRoom-portable.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -120,9 +138,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum --check SHA256SUMS.txt
-          status="Both downloads are unsigned."
-          if [ "$SIGNED" = "true" ]; then status="Both downloads are signed and timestamped."; fi
+          status="Setup, app EXE and MSI are unsigned."
+          if [ "$SIGNED" = "true" ]; then status="Setup, app EXE and MSI are signed and timestamped."; fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Light Control Room $GITHUB_REF_NAME" \
-            --notes "Windows x64. Choose the MSI for Start menu installation or the EXE to run directly. $status Requires the exact OpenRGB build and supported hardware listed in the [setup guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md). RAM control also requires PawnIO and administrator approval." \
-            LightControlRoom.exe LightControlRoom.msi SHA256SUMS.txt
+            --notes "Windows x64. Download LightControlRoom-Setup.exe for the app and signed PawnIO driver with administrator approval. Setup and the alternative MSI download verified OpenRGB if needed. For portable use, extract the ZIP and run Setup-OpenRGB.cmd once. The MSI and ZIP omit the driver. The standalone EXE requires your own matching OpenRGB. $status See supported hardware in the [setup guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md). RAM control also requires PawnIO and administrator approval." \
+            LightControlRoom-Setup.exe LightControlRoom.exe LightControlRoom.msi LightControlRoom-portable.zip SHA256SUMS.txt

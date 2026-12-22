@@ -10,6 +10,12 @@
       <Directory Id="ProgramMenuFolder" />
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="INSTALLDIR" Name="Light Control Room">
+          <Component Id="SetupScript" Guid="*" Win64="yes">
+            <File Id="BackendScript" Source="packaging\Install-OpenRGB.ps1" KeyPath="yes" />
+          </Component>
+          <Component Id="ThirdParty" Guid="*" Win64="yes">
+            <File Id="Notices" Source="THIRD_PARTY.md" KeyPath="yes" />
+          </Component>
           <Component Id="Application" Guid="D214613C-B83F-4D08-96C4-CF64B4170B29" Win64="yes">
             <File Id="App" Source="dist\LightControlRoom.exe" KeyPath="yes">
               <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Light Control Room"
@@ -21,6 +27,20 @@
     </Directory>
     <Feature Id="Main" Title="Light Control Room" Level="1">
       <ComponentRef Id="Application" />
+      <ComponentRef Id="SetupScript" />
+      <ComponentRef Id="ThirdParty" />
     </Feature>
+    <!-- Resolve paths before entering the deferred execution script. -->
+    <SetProperty Id="FetchBackend" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#BackendScript]&quot; -Owner [ProductCode] -SharedRoot &quot;[ProgramFiles64Folder]OpenRGB&quot;" Before="FetchBackend" Sequence="execute" />
+    <SetProperty Id="UndoBackend" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#BackendScript]&quot; -Owner [ProductCode] -Remove" Before="UndoBackend" Sequence="execute" />
+    <SetProperty Id="RemoveBackend" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#BackendScript]&quot; -Owner [ProductCode] -Remove" Before="RemoveBackend" Sequence="execute" />
+    <CustomAction Id="FetchBackend" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="UndoBackend" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="rollback" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveBackend" BinaryKey="WixCA" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="UndoBackend" After="InstallFiles">NOT Installed AND NOT REMOVE</Custom>
+      <Custom Action="FetchBackend" After="UndoBackend">NOT Installed AND NOT REMOVE</Custom>
+      <Custom Action="RemoveBackend" Before="RemoveFiles">REMOVE="ALL"</Custom>
+    </InstallExecuteSequence>
   </Product>
 </Wix>

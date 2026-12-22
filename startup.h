@@ -174,6 +174,11 @@ int restoreAtLogin(bool ramOnly)
     verify();
     conflicts();
     DWORD mask = ramOnly ? 4 : scene.mask;
+    const bool animate = (mask & 4) && streamed(scene.device[2].mode);
+    if (animate)
+        mask &= ~4u;
+    else if ((mask & 4) && !liveRam::stop())
+        return 4 | restoreGroups(mask & 3);
     bool elevate = !admin() && (mask & 4);
     int failed = restoreGroups(elevate ? mask & 3 : mask);
     if (failed)
@@ -181,6 +186,8 @@ int restoreAtLogin(bool ramOnly)
         Sleep(3000);
         failed = restoreGroups(failed);
     }
+    if (animate)
+        return failed | (liveRam::start(nullptr, scene.device[2]) ? 0 : 4);
     if (!elevate)
         return failed;
     return failed | elevatedRam(nullptr, L"/restore-ram");

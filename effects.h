@@ -22,8 +22,11 @@ const vector<Effect> effects[] = {
      {L"Marquee", 1},
      {L"Rainbow", 0},
      {L"Sequential", 1},
-     {L"Direct", 12}}};
-constexpr DWORD customRamMode = 10;
+     {L"Direct", 12},
+     {L"Water", 2},
+     {L"Stack", 2}}};
+constexpr DWORD customRamMode = 10, waterMode = 11, stackMode = 12;
+bool streamed(DWORD mode) { return mode == waterMode || mode == stackMode; }
 struct Lighting
 {
     DWORD mode = 0, speed = 50, primary = 0x00C1FF, secondary = 0xB189FF;
@@ -89,6 +92,8 @@ wstring args(int group, const wstring &hex)
         return L"--list-detailed";
     if (hex.size() != 6 || hex.find_first_not_of(L"0123456789abcdefABCDEF") != wstring::npos || !scene.valid())
         throw runtime_error("Invalid lighting settings.");
+    if (group == 2 && streamed(scene.device[2].mode))
+        throw runtime_error("Software animations require the streaming helper.");
     const wchar_t *targets[] = {LR"(-d "Gigabyte GeForce RTX 4070 Ti SUPER AERO OC")",
                                 LR"(-d "Z790 UD AX" -z 0 -sz 1 -d "Z790 UD AX" -z 1 -sz 1 -d "Z790 UD AX")",
                                 L"-d 0"};

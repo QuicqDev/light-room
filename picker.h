@@ -5,8 +5,9 @@
 #include <gdiplus.h>
 #include <windowsx.h>
 #pragma comment(lib, "gdiplus.lib")
-constexpr COLORREF bg = RGB(19, 22, 29), panel = RGB(35, 40, 51), ink = RGB(240, 244, 250), muted = RGB(165, 177, 195),
-                   accent = RGB(109, 224, 210);
+constexpr COLORREF bg = RGB(16, 18, 24), panel = RGB(30, 34, 44), ink = RGB(244, 246, 252),
+                   muted = RGB(171, 181, 201), accent = RGB(117, 232, 208),
+                   outline = RGB(53, 60, 75), hoverFill = RGB(45, 53, 68);
 HBRUSH background = CreateSolidBrush(bg);
 HFONT bold;
 double hue = 0, sat = 1, val = 1;
@@ -46,6 +47,8 @@ void refresh(HWND w, bool write = true)
                 InvalidateRect(GetDlgItem(w, 40 + g), nullptr, FALSE);
             }
     }
+    if (!loading)
+        notifyPreview();
     for (int id : {60, 61, 62, 63, 20, 21, 22, 23, 24, 25})
         InvalidateRect(GetDlgItem(w, id), nullptr, FALSE);
 }
@@ -117,12 +120,13 @@ void drawPicker(HWND control, HDC dc)
                 {
                     double dx = x - w / 2, dy = y - h / 2, l = hypot(dx, dy);
                     COLORREF c = bg;
-                    if (l <= radius + 1 && l >= radius * .76 - 1)
+                    if (l <= radius + 1 && l >= radius * .79 - 1)
                     {
                         c = hsv(fmod(atan2(dy, dx) / rad + 360, 360.), 1, 1);
-                        double mix = unit((max)(l - radius, radius * .76 - l));
+                        double mix = unit((max)(l - radius, radius * .79 - l));
                         auto blend = [&](int u, int v) { return int(u + (v - u) * mix); };
-                        c = RGB(blend(GetRValue(c), 19), blend(GetGValue(c), 22), blend(GetBValue(c), 29));
+                        c = RGB(blend(GetRValue(c), (bg & 255)), blend(GetGValue(c), ((bg >> 8) & 255)),
+                                blend(GetBValue(c), (bg >> 16)));
                     }
                     pixels[y * w + x] = RGB(GetBValue(c), GetGValue(c), GetRValue(c));
                 }
@@ -130,7 +134,7 @@ void drawPicker(HWND control, HDC dc)
         BITMAPINFO bi{};
         bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB};
         SetDIBitsToDevice(dc, 0, 0, w, h, 0, 0, 0, h, pixels.data(), &bi, DIB_RGB_COLORS);
-        int orbit = lround(radius * .88), sample = lround(radius * .57);
+        int orbit = lround(radius * .895), sample = lround(radius * .665);
         COLORREF c = hsv(hue, sat, val);
         box(dc, w / 2 - sample, h / 2 - sample, 2 * sample + 1, 2 * sample + 1, sample, c, c);
         bool light = GetRValue(c) * 299 + GetGValue(c) * 587 + GetBValue(c) * 114 > 145000;
@@ -148,15 +152,21 @@ void drawPicker(HWND control, HDC dc)
     {
         double amount = id == 61 ? sat : val;
         RECT title{0, 0, w, h / 2};
-        label(dc, title, id == 61 ? L"Saturation" : L"Brightness", ink, font);
-        label(dc, title, to_wstring(lround(100 * amount)) + L"%", muted, font, DT_RIGHT);
+        label(dc, title, id == 61 ? L"Saturation" : L"Brightness", ink, bold);
+        label(dc, title, to_wstring(lround(100 * amount)) + L"%", ink, font, DT_RIGHT);
         int pad = a + 2, y = h - pad - 1;
-        for (int x = pad; x <= w - pad; x++)
         {
-            double t = double(x - pad) / (w - 2 * pad);
-            RECT stripe{x, y - a / 2, x + 1, y + a / 2};
-            SetDCBrushColor(dc, id == 61 ? hsv(hue, t, 1) : hsv(hue, sat, t));
-            FillRect(dc, &stripe, (HBRUSH)GetStockObject(DC_BRUSH));
+            using namespace Gdiplus;
+            Graphics g(dc);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            Color start, end;
+            start.SetFromCOLORREF(id == 61 ? hsv(hue, 0, 1) : 0);
+            end.SetFromCOLORREF(hsv(hue, id == 61 ? 1 : sat, 1));
+            LinearGradientBrush gradient(Point(pad, y), Point(w - pad, y), start, end);
+            gradient.SetWrapMode(WrapModeTileFlipX);
+            Pen track(&gradient, REAL(a) * .85f);
+            track.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+            g.DrawLine(&track, pad, y, w - pad, y);
         }
         marker(dc, pad + int(round(amount * (w - 2 * pad))), y, a - 1,
                id == 61 ? hsv(hue, sat, 1) : hsv(hue, sat, val));
@@ -224,7 +234,7 @@ LRESULT CALLBACK picker(HWND c, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PT
         {
             double dx = x - r.right / 2, dy = y - r.bottom / 2, l = hypot(dx, dy),
                    radius = (min)(r.right, r.bottom) / 2 - a - 3;
-            if (m == WM_LBUTTONDOWN && (l > radius + 3 || l < radius * .76 - 3))
+            if (m == WM_LBUTTONDOWN && (l > radius + 3 || l < radius * .79 - 3))
                 return 0;
             if (l > 0)
                 hue = fmod(atan2(dy, dx) / rad + 360, 360.);
@@ -251,6 +261,101 @@ LRESULT CALLBACK picker(HWND c, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PT
     }
     return DefSubclassProc(c, m, wp, lp);
 }
+#include "darkmenu.h"
+
+LRESULT CALLBACK hexMenu(HWND c, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
+{
+    if (m != WM_CONTEXTMENU)
+        return DefSubclassProc(c, m, wp, lp);
+    RECT anchor{};
+    if (lp == -1)
+        GetWindowRect(c, &anchor);
+    else
+        anchor = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp), GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    vector<wstring> choices;
+    vector<UINT> commands;
+    auto add = [&](const wchar_t *name, UINT command) {
+        choices.emplace_back(name);
+        commands.push_back(command);
+    };
+    if (SendMessageW(c, EM_CANUNDO, 0, 0))
+        add(L"Undo", WM_UNDO);
+    DWORD start{}, end{};
+    SendMessageW(c, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
+    if (start != end)
+    {
+        add(L"Cut", WM_CUT);
+        add(L"Copy", WM_COPY);
+        add(L"Delete", WM_CLEAR);
+    }
+    if (IsClipboardFormatAvailable(CF_UNICODETEXT))
+        add(L"Paste", WM_PASTE);
+    add(L"Select all", EM_SETSEL);
+    int pick = darkMenu(GetParent(c), anchor, choices, -1, 30);
+    if (pick >= 0 && IsWindow(c))
+        SendMessageW(c, commands[pick], 0, commands[pick] == EM_SETSEL ? -1 : 0);
+    return 0;
+}
+LRESULT CALLBACK buttonHover(HWND c, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR)
+{
+    if (m == WM_MOUSEMOVE && !GetPropW(c, L"LCR.hot"))
+    {
+        TRACKMOUSEEVENT track{sizeof track, TME_LEAVE, c, 0};
+        if (TrackMouseEvent(&track))
+            SetPropW(c, L"LCR.hot", (HANDLE)1);
+        InvalidateRect(c, nullptr, FALSE);
+    }
+    if (m == WM_MOUSELEAVE || m == WM_NCDESTROY)
+    {
+        RemovePropW(c, L"LCR.hot");
+        if (m == WM_MOUSELEAVE)
+            InvalidateRect(c, nullptr, FALSE);
+    }
+    return DefSubclassProc(c, m, wp, lp);
+}
+void initUi(HWND w)
+{
+    // At large system DPI the dialog units can put Apply below the taskbar.
+    // Compress vertical spacing only, leaving text and horizontal room intact.
+    RECT frame{}, client{};
+    MONITORINFO monitor{sizeof monitor};
+    GetWindowRect(w, &frame);
+    GetClientRect(w, &client);
+    GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &monitor);
+    auto work = monitor.rcWork;
+    int available = work.bottom - work.top - 8;
+    int height = frame.bottom - frame.top;
+    if (GetDlgItem(w, 76) && available > 0 && available < height)
+    {
+        int target = (max)(int(client.bottom * .75), int(client.bottom + available - height));
+        for (HWND c = GetWindow(w, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+        {
+            RECT r;
+            GetWindowRect(c, &r);
+            MapWindowPoints(nullptr, w, (POINT *)&r, 2);
+            int top = MulDiv(r.top, target, client.bottom);
+            int h = MulDiv(r.bottom, target, client.bottom) - top;
+            int id = GetDlgCtrlID(c);
+            if (id == 30 || id == 63 || id == 50 || id == 11 || id == 14)
+                h = r.bottom - r.top;
+            SetWindowPos(c, nullptr, r.left, top, r.right - r.left, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        SetWindowPos(w, nullptr, frame.left, work.top + 4, frame.right - frame.left,
+                     height - client.bottom + target, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    if (auto edit = GetDlgItem(w, 30))
+    {
+        SetWindowSubclass(edit, hexMenu, 1, 0);
+        SendDlgItemMessageW(w, 13, WM_SETFONT, (WPARAM)heading, FALSE);
+    }
+    for (HWND c = GetWindow(w, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+    {
+        wchar_t name[32]{};
+        GetClassNameW(c, name, 32);
+        if (!lstrcmpiW(name, L"BUTTON"))
+            SetWindowSubclass(c, buttonHover, 1, 0);
+    }
+}
 void drawButton(HWND w, DRAWITEMSTRUCT &d)
 {
     auto dc = d.hDC;
@@ -260,13 +365,15 @@ void drawButton(HWND w, DRAWITEMSTRUCT &d)
     GetWindowTextW(d.hwndItem, t, 64);
     FillRect(dc, &r, background);
     bool down = d.itemState & ODS_SELECTED;
-    auto line = RGB(60, 69, 85);
+    bool hot = GetPropW(d.hwndItem, L"LCR.hot") != nullptr;
+    auto line = hot ? RGB(88, 102, 125) : outline;
+    auto font = (HFONT)SendMessageW(w, WM_GETFONT, 0, 0);
     if (id >= 20 && id <= 25)
     {
         int s = (min)(width, h) - a;
         int x = (width - s) / 2, y = (h - s) / 2;
         auto c = palette[id - 20];
-        if (c == hsv(hue, sat, val))
+        if (hot || c == hsv(hue, sat, val))
             box(dc, x - 3, y - 3, s + 6, s + 6, s, bg, ink);
         box(dc, x, y, s, s, s, c, id == 25 ? muted : c);
         if (id == 25)
@@ -292,15 +399,16 @@ void drawButton(HWND w, DRAWITEMSTRUCT &d)
     {
         bool on = selected[id - 40];
         const wchar_t *sub[] = {L"RTX 4070 Ti SUPER", L"Z790 UD AX", L"Corsair Dominator"};
-        box(dc, 0, 0, width, h, a, on ? RGB(27, 49, 52) : panel, on ? RGB(57, 130, 125) : line);
-        RECT top{a + 3, h / 9, width - a, h / 2 + 3}, bottom{a + 3, h / 2, width - a, h - h / 10};
+        box(dc, 0, 0, width, h, a, on ? (hot ? RGB(34, 63, 66) : RGB(23, 45, 48)) : (hot ? hoverFill : panel),
+            on ? (hot ? accent : RGB(51, 113, 105)) : line);
+        RECT top{a * 3 / 2, h / 9, width - a, h / 2 + 3}, bottom{a * 3 / 2, h / 2, width - a, h - h / 10};
         label(dc, top, t, ink, bold);
         auto &light = scene.device[id - 40];
         auto rgb = light.primary;
         bool custom = id == 42 && light.mode == customRamMode;
         if (custom)
         {
-            int step = (width - 7 * a) / 12;
+            int step = (width - 3 * a) / 12;
             for (int row = 0; row < 2; ++row)
                 for (int j = 0; j < 12; ++j)
                 {
@@ -317,21 +425,55 @@ void drawButton(HWND w, DRAWITEMSTRUCT &d)
         }
         if (!custom)
             label(dc, bottom, sub[id - 40], muted, (HFONT)SendMessageW(w, WM_GETFONT, 0, 0));
-        int x = width - 5 * a, y = h / 3 - a;
+        int x = width - 11 * a / 2, y = h / 3 - a;
         box(dc, x, y, 4 * a, 2 * a, a, on ? accent : line, on ? accent : line);
         box(dc, x + (on ? 2 * a : 0) + 2, y + 2, 2 * a - 4, 2 * a - 4, a, on ? bg : ink, on ? bg : ink);
     }
     else
     {
-        auto f = id == IDOK ? accent : panel;
-        box(dc, 0, 0, width, h, a, down ? line : f, id == IDOK ? accent : line);
+        bool menu = (id >= 70 && id <= 73) || id == 75;
+        bool utility = id == 32 || id == 51;
+        auto f = (d.itemState & ODS_DISABLED) ? outline : down ? line : id == IDOK ? (hot ? RGB(147, 247, 225) : accent)
+                                            : hot ? hoverFill : utility ? bg : panel;
+        box(dc, 0, 0, width, h, a, f, id == IDOK ? f : utility && !hot ? bg : line);
+        if (menu)
+        {
+            r.left += 2 * a;
+            r.right -= 4 * a;
+            using namespace Gdiplus;
+            Graphics g(dc);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            Color c;
+            c.SetFromCOLORREF(hot ? ink : muted);
+            Pen pen(c, a * .21f);
+            int x = width - 2 * a, y = h / 2;
+            Point points[] = {{x-a/2, y-a/4}, {x, y+a/4}, {x+a/2, y-a/4}};
+            g.DrawLines(&pen, points, 3);
+        }
         if (id == 74 && scene.device[2].mode != customRamMode)
         {
             auto rgb = scene.device[2].secondary;
-            box(dc, a, h / 2 - a + 1, 2 * a, 2 * a, a, RGB(rgb >> 16, (rgb >> 8) & 255, rgb & 255), muted);
+            box(dc, 2*a, h/2-a, 2*a, 2*a, a, RGB(rgb >> 16, rgb >> 8, rgb), muted);
             r.left += 3 * a;
         }
-        label(dc, r, t, id == IDOK && !down ? bg : ink, bold, DT_CENTER);
+        if (id == 76)
+        {
+            using namespace Gdiplus;
+            Graphics g(dc);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            Color c;
+            c.SetFromCOLORREF(accent);
+            Pen pen(c, a * .18f);
+            int x = 3*a, y = h/2, k = a*7/8;
+            Point cube[] = {{x,y-a},{x+k,y-a/2},{x+k,y+a/2},{x,y+a},{x-k,y+a/2},{x-k,y-a/2}};
+            g.DrawPolygon(&pen, cube, 6);
+            g.DrawLine(&pen, cube[1], Point(x,y));
+            g.DrawLine(&pen, cube[5], Point(x,y));
+            g.DrawLine(&pen, cube[3], Point(x,y));
+            r.left += 3*a;
+        }
+        label(dc, r, t, (d.itemState & ODS_DISABLED) ? muted : id == IDOK && !down ? bg : utility && !hot ? muted : ink,
+              utility || (menu && id != 75) ? font : bold, menu ? DT_LEFT : DT_CENTER);
     }
     if ((d.itemState & ODS_FOCUS) && !(d.itemState & ODS_NOFOCUSRECT) &&
         !(SendMessageW(w, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))

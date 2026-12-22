@@ -4,8 +4,72 @@
 struct RamDraft
 {
     Scene data;
-    COLORREF swatches[16]{};
 };
+
+// Use the same wheel, sliders and hex input as the main window. While the
+// modal picker is open, loading suppresses writes to the main scene.
+INT_PTR CALLBACK ledDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_INITDIALOG)
+    {
+        BOOL dark = TRUE;
+        DwmSetWindowAttribute(w, 20, &dark, sizeof dark);
+        initUi(w);
+        for (int id : {60, 61, 62, 63})
+            SetWindowSubclass(GetDlgItem(w, id), picker, 1, 0);
+        SendDlgItemMessageW(w, 30, WM_SETFONT, (WPARAM)bold, FALSE);
+        SendDlgItemMessageW(w, 30, EM_SETLIMITTEXT, 6, 0);
+        color(w, RGB(lp >> 16, lp >> 8, lp));
+        return TRUE;
+    }
+    if (msg == WM_CTLCOLORDLG || msg == WM_CTLCOLORSTATIC || msg == WM_CTLCOLOREDIT)
+    {
+        SetBkColor((HDC)wp, bg);
+        SetTextColor((HDC)wp, msg == WM_CTLCOLOREDIT ? ink : muted);
+        return (INT_PTR)background;
+    }
+    if (msg == WM_DRAWITEM)
+    {
+        drawButton(w, *(DRAWITEMSTRUCT *)lp);
+        return TRUE;
+    }
+    if (msg != WM_COMMAND)
+        return FALSE;
+    int id = LOWORD(wp);
+    if (id == IDOK || id == IDCANCEL)
+        return EndDialog(w, id);
+    if (id >= 20 && id <= 25)
+        color(w, palette[id - 20]);
+    if (id == 30 && HIWORD(wp) == EN_CHANGE)
+    {
+        wchar_t hex[8]{};
+        GetDlgItemTextW(w, 30, hex, 8);
+        bool valid = wcslen(hex) == 6 && wcsspn(hex, L"0123456789ABCDEFabcdef") == 6;
+        EnableWindow(GetDlgItem(w, IDOK), valid);
+        if (valid && !syncing)
+        {
+            auto rgb = wcstoul(hex, nullptr, 16);
+            color(w, RGB(rgb >> 16, rgb >> 8, rgb), false);
+        }
+    }
+    return TRUE;
+}
+bool pickLed(HWND owner, DWORD &rgb)
+{
+    double oldHue = hue, oldSat = sat, oldVal = val;
+    bool oldLoading = loading;
+    loading = true;
+    auto result = DialogBoxParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(3), owner, ledDialog, rgb);
+    auto c = hsv(hue, sat, val);
+    hue = oldHue;
+    sat = oldSat;
+    val = oldVal;
+    loading = oldLoading;
+    if (result != IDOK)
+        return false;
+    rgb = RGB(GetBValue(c), GetGValue(c), GetRValue(c));
+    return true;
+}
 
 INT_PTR CALLBACK ramDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -34,7 +98,7 @@ INT_PTR CALLBACK ramDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
                 GetModuleHandleW(nullptr), nullptr);
             SendMessageW(child, WM_SETFONT, (WPARAM)bold, FALSE);
         };
-        add(0, L"Choose a section to change its color. Numbers follow OpenRGB LED order.", 18, 10, 606, 30);
+        add(0, L"Select an LED to edit its color. Numbers follow OpenRGB order.", 18, 10, 606, 30);
         for (int i = 0; i < 2; ++i)
         {
             add(0, L"DIMM " + to_wstring(i + 1), 18, 52 + i * 54, 64, 44);
@@ -48,6 +112,7 @@ INT_PTR CALLBACK ramDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         add(14, L"Static spectrum", 458, 168, 163, 36);
         add(IDCANCEL, L"Cancel", 364, 226, 100, 38);
         add(IDOK, L"Use preview", 472, 226, 149, 38);
+        initUi(w);
         return TRUE;
     }
     if (msg == WM_CTLCOLORDLG || msg == WM_CTLCOLORSTATIC)
@@ -70,7 +135,9 @@ INT_PTR CALLBACK ramDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             DWORD rgb = leds[n / 12][n % 12];
             COLORREF c = RGB(rgb >> 16, rgb >> 8, rgb);
             RECT r = d.rcItem;
-            box(d.hDC, 0, 0, r.right, r.bottom, 6, c, muted);
+            FillRect(d.hDC, &r, background);
+            box(d.hDC, 0, 0, r.right, r.bottom, MulDiv(7, GetDpiForWindow(w), 96), c,
+                GetPropW(d.hwndItem, L"LCR.hot") ? ink : outline);
             bool bright = 299 * GetRValue(c) + 587 * GetGValue(c) + 114 * GetBValue(c) > 135000;
             label(d.hDC, r, to_wstring(n % 12 + 1), bright ? RGB(0,0,0) : RGB(255,255,255), bold, DT_CENTER);
             if (d.itemState & ODS_FOCUS)
@@ -90,15 +157,8 @@ INT_PTR CALLBACK ramDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     {
         int n = id >= 100 ? id - 100 : (id - 10) * 12;
         auto &rgb = leds[n / 12][n % 12];
-        CHOOSECOLORW cc{};
-        cc.lStructSize = sizeof cc;
-        cc.hwndOwner = w;
-        cc.rgbResult = RGB(rgb >> 16, rgb >> 8, rgb);
-        cc.lpCustColors = draft->swatches;
-        cc.Flags = CC_FULLOPEN | CC_RGBINIT;
-        if (!ChooseColorW(&cc))
+        if (!pickLed(w, rgb))
             return TRUE;
-        rgb = RGB(GetBValue(cc.rgbResult), GetGValue(cc.rgbResult), GetRValue(cc.rgbResult));
         if (id < 100)
             fill_n(leds[n / 12], 12, rgb);
     }

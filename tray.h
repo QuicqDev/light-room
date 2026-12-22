@@ -158,13 +158,8 @@ bool handle(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     {
         POINT pt{};
         GetCursorPos(&pt);
-        HMENU menu = CreatePopupMenu();
-        AppendMenuW(menu, MF_STRING, 1, L"&Open Light Control Room");
-        AppendMenuW(menu, MF_STRING, 2, L"E&xit");
-        SetMenuDefaultItem(menu, 1, FALSE);
         SetForegroundWindow(w);
-        int choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, w, nullptr);
-        DestroyMenu(menu);
+        int choice = darkTrayMenu(w, pt);
         PostMessageW(w, WM_NULL, 0, 0);
         if (choice == 1)
             show(w);

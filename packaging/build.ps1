@@ -1,5 +1,5 @@
 param([string]$Version = '0.0.0',
-      [ValidateSet('All','Compile','Package','Checksums')][string]$Stage = 'All')
+      [ValidateSet('All','Compile','Package','Setup','Checksums')][string]$Stage = 'All')
 $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
 if ($Version -notmatch '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,4})$' -or
@@ -24,11 +24,38 @@ if ($Stage -in 'All','Package') {
     Expand-Archive build\wix.zip build\wix -Force
     & .\build\wix\candle.exe -nologo "-dVersion=$Version" -out build\Product.wixobj packaging\Product.wxs
     if ($LASTEXITCODE) { throw 'WiX compile failed' }
-    & .\build\wix\light.exe -nologo -spdb -out dist\LightControlRoom.msi build\Product.wixobj
+    & .\build\wix\light.exe -nologo -spdb -ext .\build\wix\WixUtilExtension.dll -out dist\LightControlRoom.msi build\Product.wixobj
     if ($LASTEXITCODE) { throw 'MSI link failed' }
+    Compress-Archive -LiteralPath dist\LightControlRoom.exe,packaging\Install-OpenRGB.ps1,packaging\Setup-OpenRGB.cmd,THIRD_PARTY.md `
+        -DestinationPath dist\LightControlRoom-portable.zip -Force
+}
+if ($Stage -in 'All','Setup') {
+    $driver = 'build\PawnIO_setup.exe'
+    $hash = '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032'
+    if (!(Test-Path $driver)) {
+        Invoke-WebRequest -UseBasicParsing https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe -OutFile $driver
+    }
+    $signature = Get-AuthenticodeSignature $driver
+    if ((Get-FileHash $driver).Hash -ne $hash -or $signature.Status -ne 'Valid' -or
+        $signature.SignerCertificate.Subject -notmatch '(^|, )CN=namazso\.eu(,|$)') {
+        throw 'Unexpected PawnIO installer or signature'
+    }
+    $msi = 'dist\LightControlRoom.msi'
+    $msiHash = (Get-FileHash $msi).Hash
+    @"
+[assembly: System.Reflection.AssemblyFileVersion("$Version.0")]
+static class Payload {
+    internal const string MsiHash = "$msiHash";
+    internal const string DriverHash = "$hash";
+}
+"@ | Set-Content build\Payload.cs -Encoding ascii
+    & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ `
+        /win32icon:assets\logo.ico /win32manifest:packaging\setup\setup.manifest /out:dist\LightControlRoom-Setup.exe `
+        "/resource:$msi,LightControlRoom.msi" "/resource:$driver,PawnIO_setup.exe" packaging\setup\Setup.cs build\Payload.cs
+    if ($LASTEXITCODE) { throw 'Setup compilation failed' }
 }
 if ($Stage -in 'All','Checksums') {
-    Get-FileHash dist\LightControlRoom.exe,dist\LightControlRoom.msi | ForEach-Object {
+    Get-FileHash dist\LightControlRoom-Setup.exe,dist\LightControlRoom.exe,dist\LightControlRoom.msi,dist\LightControlRoom-portable.zip | ForEach-Object {
         "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
     } | Set-Content dist\SHA256SUMS.txt -Encoding ascii
 }

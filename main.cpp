@@ -1,3 +1,5 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <gdiplus.h>
 
@@ -32,20 +34,21 @@ bool admin()
     }
     return yes != FALSE;
 }
+fs::path currentApp();
+DWORD managedServerPid();
 void verify()
 {
-    wchar_t root[MAX_PATH]{};
-    DWORD length = GetEnvironmentVariableW(L"ProgramFiles", root, MAX_PATH);
-    exe = LR"(F:\Programs\openrgb\OpenRGB.exe)";
-    if (length && length < MAX_PATH)
+    exe = currentApp().parent_path() / L"OpenRGB" / L"OpenRGB.exe";
+    if (!fs::exists(exe))
     {
-        auto installed = fs::path(root) / L"OpenRGB" / L"OpenRGB.exe";
-        if (fs::exists(installed))
-            exe = installed;
+        wchar_t root[MAX_PATH]{};
+        DWORD length = GetEnvironmentVariableW(L"ProgramFiles", root, MAX_PATH);
+        if (length && length < MAX_PATH)
+            exe = fs::path(root) / L"OpenRGB" / L"OpenRGB.exe";
     }
     ifstream f(exe, ios::binary);
     if (!f)
-        throw runtime_error("Install the supported OpenRGB build in Program Files\\OpenRGB.");
+        throw runtime_error("OpenRGB missing. Run setup or reinstall the MSI.");
     unsigned char b[32768];
     unsigned char hash[32];
     BCRYPT_ALG_HANDLE alg{};
@@ -92,7 +95,8 @@ void conflicts()
     do
     {
         for (auto n : {L"SignalRgb.exe", L"OpenRGB.exe", L"RGBFusion.exe", L"iCUE.exe"})
-            if (!_wcsicmp(p.szExeFile, n))
+            if (!_wcsicmp(p.szExeFile, n) &&
+                (_wcsicmp(n, L"OpenRGB.exe") || p.th32ProcessID != managedServerPid()))
             {
                 CloseHandle(h);
                 throw runtime_error("Exit SignalRGB, OpenRGB, RGB Fusion and iCUE first. Leave CAM running.");
@@ -186,20 +190,42 @@ int run(int group, const wstring &hex)
         throw runtime_error("OpenRGB reported an error. Try Scan devices.");
     return matched;
 }
+#include "animation.h"
+#include "stream.h"
 bool startupOn = false;
+HWND editorWindow = nullptr;
+void updateCasePreview(HWND owner);
+void notifyPreview()
+{
+    if (editorWindow)
+        updateCasePreview(editorWindow);
+}
 #include "picker.h"
 // The hidden self-test substitutes both callbacks before exercising Apply.
 auto executeGroup = &run;
+namespace liveRam {
+bool start(HWND, const Lighting &);
+bool stop();
+bool active();
+}
 #include "startup.h"
 #include "tray.h"
+#include "live_ram.h"
 void finish(HWND w)
 {
     tray::quit(w);
 }
 auto finishApply = &finish;
 #include "controls.h"
+#include "case3d.h"
 INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (msg == WM_DESTROY || (msg == WM_SHOWWINDOW && !wp))
+    {
+        closeCasePreview();
+        if (msg == WM_DESTROY)
+            editorWindow = nullptr;
+    }
     if (tray::handle(w, msg, wp, lp))
         return TRUE;
     if (msg == WM_INITDIALOG)
@@ -214,6 +240,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         heading = CreateFontIndirectW(&lf);
         for (int id : {10, 13, 30})
             SendDlgItemMessageW(w, id, WM_SETFONT, (WPARAM)(id == 10 ? heading : bold), TRUE);
+        initUi(w);
         for (int id : {60, 61, 62, 63})
             SetWindowSubclass(GetDlgItem(w, id), picker, 1, 0);
         SendDlgItemMessageW(w, 30, EM_SETLIMITTEXT, 6, 0);
@@ -251,6 +278,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
                 SetDlgItemTextW(w, 50, (restoreSummary(false) + L"    |    " + restoreSummary(true)).c_str());
         }
         showScene(w);
+        editorWindow = w;
         tray::init(w);
         return TRUE;
     }
@@ -304,6 +332,11 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             auto rgb = wcstoul(hex, nullptr, 16);
             color(w, RGB(rgb >> 16, (rgb >> 8) & 255, rgb & 255), false);
         }
+        return TRUE;
+    }
+    if (i == 76)
+    {
+        openCasePreview(w);
         return TRUE;
     }
     if (i >= 70 && i <= 75)
@@ -373,7 +406,10 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         UpdateWindow(w);
         if (!testing)
             verify();
-        bool requestRam = !scan && selected[2] && !admin() && !testing;
+        bool animate = !scan && selected[2] && streamed(scene.device[2].mode) && !testing;
+        bool requestRam = !scan && selected[2] && !animate && !admin() && !testing;
+        if (!testing && !scan && selected[2] && !animate && !requestRam && !liveRam::stop())
+            throw runtime_error("Cannot stop the previous animation. Close the other controller first.");
         if (requestRam)
         {
             const auto &l = scene.device[2];
@@ -389,7 +425,9 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         {
             if (!scan && !selected[g])
                 continue;
-            bool sent = g == 2 && requestRam;
+            if (g == 2 && animate && !liveRam::start(w, scene.device[2]))
+                throw runtime_error("RAM stream failed. Check approval, PawnIO and both sticks.");
+            bool sent = g == 2 && (requestRam || animate || (!testing && scan && liveRam::active()));
             int n = sent ? 2 : executeGroup(g, L"");
             if (!sent && !scan && n == (g == 2 ? 2 : 1))
                 n = executeGroup(g, hexOf(scene.device[g].primary));
@@ -400,7 +438,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             if (g == 2 && !admin() && !n)
                 report += L"needs admin";
             else if (g == 2)
-                report += to_wstring(n) + L"/2";
+                report += (animate || (scan && sent)) ? L"streaming" : to_wstring(n) + L"/2";
             else
                 report += n ? (scan ? L"found" : L"sent") : L"missing";
             ok &= n == (g == 2 ? 2 : 1);
@@ -422,7 +460,17 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             report = L"Applied    /    " + report;
         SetDlgItemTextW(w, 50, report.c_str());
         if (i == 52 && ok)
-            finishApply(w);
+        {
+            if (!testing && liveRam::active())
+            {
+                if (tray::installed)
+                    ShowWindow(w, SW_HIDE);
+                else
+                    ShowWindow(w, SW_MINIMIZE);
+            }
+            else
+                finishApply(w);
+        }
     }
     catch (const exception &e)
     {
@@ -536,6 +584,20 @@ int selftest(HINSTANCE instance)
             for (DWORD m = 0; m < effects[g].size(); m++)
             {
                 scene.device[g].mode = m;
+                if (g == 2 && streamed(m))
+                {
+                    auto l = scene.device[2];
+                    if (!previewAnimated() || previewColor(2, 1, 2, .9) != animationColor(l, 1, 2, .9))
+                        return 51;
+                    bool changed = false;
+                    for (int n = 0; n < 12; ++n)
+                        changed |= animationColor(l, 0, n, 0.) != animationColor(l, 0, n, 1.5);
+                    if (!changed)
+                        return 52;
+                    try { args(g, L"112233"); return 53; }
+                    catch (const runtime_error &) {}
+                    continue;
+                }
                 auto cmd = args(g, L"112233");
                 auto effect = effects[g][m];
                 if (cmd.find(effect.name) == wstring::npos ||
@@ -638,6 +700,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
             return 12;
         }
     }
+    if (option.find(L"/animate ") == 0)
+    {
+        try { return liveRam::helper(option.substr(9)); }
+        catch (...) { return 4; }
+    }
     if (option.find(L"/apply-ram ") == 0)
     {
         try
@@ -648,6 +715,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
                 !readRam(input, scene) || !scene.valid())
                 return 4;
             verify();
+            if (streamed(l.mode) || !liveRam::stop())
+                return 4;
             return restoreGroups(4);
         }
         catch (...)
@@ -686,7 +755,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
     bool waking = option == L"/wake";
     if (option == L"/restore" || waking)
     {
-        if (!waking && !admin())
+        const auto saved = loadScene();
+        if (!admin() && (!waking || (startupEnabled() && (saved.mask & 4) && streamed(saved.device[2].mode))))
             tray::startSilent();
         HANDLE recovery = CreateMutexW(nullptr, FALSE, L"Local\\LightControlRoom.Recovery");
         if (!recovery || GetLastError() == ERROR_ALREADY_EXISTS)
