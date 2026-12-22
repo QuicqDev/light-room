@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Light Control Room</title>
+  <rect x="4" y="4" width="248" height="248" rx="60" fill="#10152b"/>
+  <g fill="none" stroke-width="28" stroke-linecap="round">
+    <path stroke="#42edcd" d="M57 94C64 63 90 42 122 42"/>
+    <path stroke="#ffb347" d="M162 50C186 62 199 83 199 105"/>
+    <path stroke="#ff598d" d="M190 145C183 157 169 166 163 180"/>
+    <path stroke="#7395ff" d="M61 135C67 153 86 164 93 180"/>
+  </g>
+  <path fill="#fff" d="M128 70C135 101 139 107 170 114C139 121 135 127 128 158C121 127 117 121 86 114C117 107 121 101 128 70Z"/>
+  <path fill="#ecf2ff" d="M96 207H160A4 4 0 0 1 164 212Q157 233 128 233Q99 233 92 212A4 4 0 0 1 96 207Z"/>
+</svg>

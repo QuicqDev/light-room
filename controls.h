@@ -1,4 +1,5 @@
 #pragma once
+#include "ram.h"
 DWORD selection()
 {
     return DWORD(selected[0]) | (DWORD(selected[1]) << 1) | (DWORD(selected[2]) << 2);
@@ -17,10 +18,13 @@ void showScene(HWND w)
     {
         auto &light = scene.device[g];
         wstring title = light.mode ? effects[g][light.mode].name : L"Static";
+        if (g == 2 && light.mode == customRamMode)
+            title = L"Custom LEDs";
         SetDlgItemTextW(w, 70 + g, (title + L"  \u2304").c_str());
         InvalidateRect(GetDlgItem(w, 40 + g), nullptr, FALSE);
     }
     SetDlgItemTextW(w, 73, (L"Speed  " + to_wstring(first.speed) + L"%  \u2304").c_str());
+    SetDlgItemTextW(w, 74, scene.device[2].mode == customRamMode ? L"Edit 24 LEDs..." : L"Set second color");
     InvalidateRect(GetDlgItem(w, 74), nullptr, FALSE);
 }
 int choose(HWND w, int id, vector<wstring> choices, int checked = -1)
@@ -47,9 +51,26 @@ void effectMenu(HWND w, int id)
         vector<wstring> choices;
         for (auto m : effects[g])
             choices.emplace_back(choices.empty() ? L"Static" : m.name);
+        if (g == 2)
+        {
+            choices[customRamMode] = L"Custom LEDs... (static)";
+            choices.emplace_back(L"Ocean   /   Color Wave");
+            choices.emplace_back(L"Embers   /   Color Pulse");
+        }
         int pick = choose(w, id, choices, light.mode);
         if (pick < 0)
             return;
+        if (g == 2 && pick == customRamMode)
+        {
+            if (editRam(w))
+                showScene(w);
+            return;
+        }
+        if (g == 2 && pick > int(customRamMode))
+        {
+            light = pick == 11 ? Lighting{4, 25, 0x0040ff, 0x00ffcd} : Lighting{2, 25, 0xff3600, 0xffae22};
+            pick = int(light.mode);
+        }
         light.mode = pick;
         selected[g] = true;
         int colors = effects[g][pick].colors;
@@ -71,6 +92,12 @@ void effectMenu(HWND w, int id)
     }
     else if (id == 74)
     {
+        if (scene.device[2].mode == customRamMode)
+        {
+            if (editRam(w))
+                showScene(w);
+            return;
+        }
         scene.device[2].secondary = scene.device[firstGroup()].primary;
         SetDlgItemTextW(w, 50, L"RAM color 2 saved in the preview. Now choose the main color.");
     }

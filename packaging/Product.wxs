@@ -3,6 +3,8 @@
            Name="Light Control Room" Language="1033" Version="$(var.Version)" Manufacturer="QuicqDev">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Light Control Room is installed." />
+    <Icon Id="LightControlRoom.exe" SourceFile="assets\logo.ico" />
+    <Property Id="ARPPRODUCTICON" Value="LightControlRoom.exe" />
     <MediaTemplate EmbedCab="yes" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramMenuFolder" />
@@ -11,7 +13,7 @@
           <Component Id="Application" Guid="D214613C-B83F-4D08-96C4-CF64B4170B29" Win64="yes">
             <File Id="App" Source="dist\LightControlRoom.exe" KeyPath="yes">
               <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Light Control Room"
-                        WorkingDirectory="INSTALLDIR" Advertise="yes" />
+                        Icon="LightControlRoom.exe" WorkingDirectory="INSTALLDIR" Advertise="yes" />
             </File>
           </Component>
         </Directory>

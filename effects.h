@@ -21,7 +21,9 @@ const vector<Effect> effects[] = {
      {L"Rain", 2},
      {L"Marquee", 1},
      {L"Rainbow", 0},
-     {L"Sequential", 1}}};
+     {L"Sequential", 1},
+     {L"Direct", 12}}};
+constexpr DWORD customRamMode = 10;
 struct Lighting
 {
     DWORD mode = 0, speed = 50, primary = 0x00C1FF, secondary = 0xB189FF;
@@ -34,12 +36,47 @@ struct Scene
 {
     DWORD mask = 0;
     Lighting device[3];
+    DWORD ram[2][12]{};
     bool valid() const
     {
+        for (const auto &stick : ram)
+            for (DWORD rgb : stick)
+                if (rgb > 0xffffff)
+                    return false;
         return mask <= 7 && device[0].valid(0) && device[1].valid(1) && device[2].valid(2);
     }
 };
 Scene scene;
+static_assert(offsetof(Scene, ram) == 52 && sizeof(Scene) == 148);
+void copyRam(Scene &dest, const Scene &src)
+{
+    for (int i = 0; i < 2; ++i)
+        copy_n(src.ram[i], 12, dest.ram[i]);
+}
+wstring ramParams(const Scene &s)
+{
+    wstring result;
+    if (s.device[2].mode == customRamMode)
+        for (const auto &stick : s.ram)
+            for (DWORD rgb : stick)
+                result += L" " + to_wstring(rgb);
+    return result;
+}
+bool readRam(wistream &input, Scene &s)
+{
+    if (s.device[2].mode == customRamMode)
+        for (auto &stick : s.ram)
+            for (auto &rgb : stick)
+            {
+                wstring token;
+                if (!(input >> token) || token.size() > 8 || token.find_first_not_of(L"0123456789") != wstring::npos)
+                    return false;
+                rgb = wcstoul(token.c_str(), nullptr, 10);
+                if (rgb > 0xffffff)
+                    return false;
+            }
+    return !input.fail() && (input.eof() || (input >> ws).eof());
+}
 wstring hexOf(DWORD rgb)
 {
     wchar_t hex[9];
@@ -55,6 +92,18 @@ wstring args(int group, const wstring &hex)
     const wchar_t *targets[] = {LR"(-d "Gigabyte GeForce RTX 4070 Ti SUPER AERO OC")",
                                 LR"(-d "Z790 UD AX" -z 0 -sz 1 -d "Z790 UD AX" -z 1 -sz 1 -d "Z790 UD AX")",
                                 L"-d 0"};
+    if (group == 2 && scene.device[2].mode == customRamMode)
+    {
+        wstring command;
+        for (int i = 0; i < 2; ++i)
+        {
+            command += i ? L" -d 1" : L"-d 0";
+            command += L" -m \"Direct\" -c ";
+            for (int j = 0; j < 12; ++j)
+                command += (j ? L"," : L"") + hexOf(scene.ram[i][j]);
+        }
+        return command;
+    }
     auto &s = scene.device[group];
     auto effect = effects[group][s.mode];
     wstring out = wstring(L" -m \"") + effect.name + L"\"";

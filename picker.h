@@ -297,13 +297,26 @@ void drawButton(HWND w, DRAWITEMSTRUCT &d)
         label(dc, top, t, ink, bold);
         auto &light = scene.device[id - 40];
         auto rgb = light.primary;
-        if (effects[id - 40][light.mode].colors)
+        bool custom = id == 42 && light.mode == customRamMode;
+        if (custom)
+        {
+            int step = (width - 7 * a) / 12;
+            for (int row = 0; row < 2; ++row)
+                for (int j = 0; j < 12; ++j)
+                {
+                    DWORD c = scene.ram[row][j];
+                    box(dc, bottom.left + j * step, bottom.top + 2 + row * a, step - 1, a - 1,
+                        2, RGB(c >> 16, c >> 8, c), line);
+                }
+        }
+        else if (effects[id - 40][light.mode].colors)
         {
             box(dc, bottom.left, h * 7 / 10 - a / 2, a + 2, a + 2, a, RGB(rgb >> 16, (rgb >> 8) & 255, rgb & 255),
                 muted);
             bottom.left += 2 * a;
         }
-        label(dc, bottom, sub[id - 40], muted, (HFONT)SendMessageW(w, WM_GETFONT, 0, 0));
+        if (!custom)
+            label(dc, bottom, sub[id - 40], muted, (HFONT)SendMessageW(w, WM_GETFONT, 0, 0));
         int x = width - 5 * a, y = h / 3 - a;
         box(dc, x, y, 4 * a, 2 * a, a, on ? accent : line, on ? accent : line);
         box(dc, x + (on ? 2 * a : 0) + 2, y + 2, 2 * a - 4, 2 * a - 4, a, on ? bg : ink, on ? bg : ink);
@@ -312,7 +325,7 @@ void drawButton(HWND w, DRAWITEMSTRUCT &d)
     {
         auto f = id == IDOK ? accent : panel;
         box(dc, 0, 0, width, h, a, down ? line : f, id == IDOK ? accent : line);
-        if (id == 74)
+        if (id == 74 && scene.device[2].mode != customRamMode)
         {
             auto rgb = scene.device[2].secondary;
             box(dc, a, h / 2 - a + 1, 2 * a, 2 * a, a, RGB(rgb >> 16, (rgb >> 8) & 255, rgb & 255), muted);

@@ -35,9 +35,17 @@ Scene loadScene()
 {
     Scene result;
     DWORD size = sizeof result;
-    if (RegGetValueW(HKEY_CURRENT_USER, settings, L"SceneV1", RRF_RT_REG_BINARY, nullptr, &result, &size) ==
+    if (RegGetValueW(HKEY_CURRENT_USER, settings, L"SceneV2", RRF_RT_REG_BINARY, nullptr, &result, &size) ==
             ERROR_SUCCESS &&
         size == sizeof result && result.valid())
+        return result;
+    // SceneV1 ends immediately before the two per-DIMM color arrays.
+    static_assert(offsetof(Scene, ram) == 13 * sizeof(DWORD), "SceneV1 layout changed");
+    result = Scene{};
+    size = offsetof(Scene, ram);
+    if (RegGetValueW(HKEY_CURRENT_USER, settings, L"SceneV1", RRF_RT_REG_BINARY, nullptr, &result, &size) ==
+            ERROR_SUCCESS &&
+        size == offsetof(Scene, ram) && result.valid() && result.device[2].mode < customRamMode)
         return result;
     auto legacy = readSetting(L"Profile");
     result = Scene{};
@@ -50,7 +58,7 @@ Scene loadScene()
 void saveScene(const Scene &saved)
 {
     if (!saved.valid() ||
-        RegSetKeyValueW(HKEY_CURRENT_USER, settings, L"SceneV1", REG_BINARY, &saved, sizeof saved) != ERROR_SUCCESS)
+        RegSetKeyValueW(HKEY_CURRENT_USER, settings, L"SceneV2", REG_BINARY, &saved, sizeof saved) != ERROR_SUCCESS)
         throw runtime_error("Color sent but the scene could not be saved.");
 }
 int restoreGroups(DWORD mask)

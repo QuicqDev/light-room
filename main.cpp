@@ -191,14 +191,17 @@ bool startupOn = false;
 // The hidden self-test substitutes both callbacks before exercising Apply.
 auto executeGroup = &run;
 #include "startup.h"
+#include "tray.h"
 void finish(HWND w)
 {
-    EndDialog(w, 0);
+    tray::quit(w);
 }
 auto finishApply = &finish;
 #include "controls.h"
 INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (tray::handle(w, msg, wp, lp))
+        return TRUE;
     if (msg == WM_INITDIALOG)
     {
         LOGFONTW lf{};
@@ -234,7 +237,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
                 input >> pending.mask;
                 for (auto &l : pending.device)
                     input >> l.primary >> l.secondary >> l.mode >> l.speed;
-                if (input && pending.valid())
+                if (input && readRam(input, pending) && pending.valid())
                 {
                     scene = pending;
                     for (int g = 0; g < 3; g++)
@@ -248,6 +251,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
                 SetDlgItemTextW(w, 50, (restoreSummary(false) + L"    |    " + restoreSummary(true)).c_str());
         }
         showScene(w);
+        tray::init(w);
         return TRUE;
     }
     if (msg == WM_CTLCOLORDLG)
@@ -270,7 +274,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     int i = LOWORD(wp);
     if (i == IDCANCEL)
     {
-        EndDialog(w, 0);
+        tray::quit(w);
         return TRUE;
     }
     if (i >= 20 && i <= 25)
@@ -346,9 +350,10 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         for (const auto &l : scene.device)
             param += L" " + to_wstring(l.primary) + L" " + to_wstring(l.secondary) + L" " + to_wstring(l.mode) + L" " +
                      to_wstring(l.speed);
+        param += ramParams(scene);
         GetModuleFileNameW(nullptr, path, MAX_PATH);
         if ((INT_PTR)ShellExecuteW(w, L"runas", path, param.c_str(), nullptr, SW_SHOWNORMAL) > 32)
-            EndDialog(w, 0);
+            tray::quit(w);
         return TRUE;
     }
     if (i != IDOK && i != 52 && i != 32)
@@ -374,6 +379,7 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             const auto &l = scene.device[2];
             wstring parameters = L"/apply-ram " + to_wstring(l.primary) + L" " + to_wstring(l.secondary) +
                                  L" " + to_wstring(l.mode) + L" " + to_wstring(l.speed);
+            parameters += ramParams(scene);
             if (elevatedRam(w, parameters))
                 throw runtime_error("RAM approval declined or write failed. Try Restart as admin and Scan devices.");
         }
@@ -407,6 +413,8 @@ INT_PTR CALLBACK dialog(HWND w, UINT msg, WPARAM wp, LPARAM lp)
             for (int g = 0; g < 3; g++)
                 if (selected[g])
                     saved.device[g] = scene.device[g];
+            if (selected[2])
+                copyRam(saved, scene);
             saved.mask |= selection();
             saveScene(saved);
         }
@@ -447,6 +455,23 @@ int selftest(HINSTANCE instance)
         HWND test = CreateDialogParamW(instance, MAKEINTRESOURCE(1), nullptr, dialog, (LPARAM)L"");
         if (!test || !selected[0] || !selected[1])
             return 24;
+        if (!SendMessageW(test, WM_GETICON, ICON_SMALL, 0) || !SendMessageW(test, WM_GETICON, ICON_BIG, 0))
+            return 46;
+        RamDraft draft{scene};
+        RamTemplate layout;
+        HWND editor = CreateDialogIndirectParamW(instance, &layout.dialog, test, ramDialog, (LPARAM)&draft);
+        if (!editor || !GetDlgItem(editor, 100) || !GetDlgItem(editor, 123))
+            return 47;
+        SendMessageW(editor, WM_COMMAND, 14, 0);
+        if (!draft.data.ram[0][0] || draft.data.ram[0][0] != draft.data.ram[1][11])
+            return 48;
+        SendMessageW(editor, WM_COMMAND, 12, 0);
+        if (draft.data.ram[0][0] != draft.data.ram[1][0] || scene.ram[0][0])
+            return 49;
+        SendMessageW(editor, WM_COMMAND, 13, 0);
+        if (draft.data.ram[0][0] != draft.data.ram[1][11])
+            return 50;
+        DestroyWindow(editor);
 #ifdef QA_RENDER
         RECT bounds;
         GetClientRect(test, &bounds);
@@ -521,6 +546,20 @@ int selftest(HINSTANCE instance)
         scene = Scene{};
         if (args(2, L"000000") != LR"(-d 0 -m "Direct" -c 000000 -d 1 -m "Direct" -c 000000)")
             return 42;
+        scene.device[2].mode = customRamMode;
+        scene.ram[0][0] = 0x102030;
+        scene.ram[1][11] = 0xabcdef;
+        auto sections = args(2, L"000000");
+        if (sections.find(L"-d 0 -m \"Direct\" -c 102030,") != 0 ||
+            sections.find(L" -d 1 -m \"Direct\" -c 000000,") == wstring::npos ||
+            sections.substr(sections.size() - 6) != L"ABCDEF" || count(sections.begin(), sections.end(), L',') != 22)
+            return 44;
+        Scene decoded;
+        decoded.device[2].mode = customRamMode;
+        wistringstream values(ramParams(scene)), truncated(L"1 2"), overflow(L"16777216");
+        if (!readRam(values, decoded) || ramParams(decoded) != ramParams(scene) ||
+            readRam(truncated, decoded) || readRam(overflow, decoded))
+            return 45;
         scene.device[2].mode = 99;
         if (scene.valid())
             return 40;
@@ -605,7 +644,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
         {
             wistringstream input(option.substr(11));
             auto &l = scene.device[2];
-            if (!admin() || !(input >> l.primary >> l.secondary >> l.mode >> l.speed) || !l.valid(2))
+            if (!admin() || !(input >> l.primary >> l.secondary >> l.mode >> l.speed) ||
+                !readRam(input, scene) || !scene.valid())
                 return 4;
             verify();
             return restoreGroups(4);
@@ -644,22 +684,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
     if (wstring(arg) == L"/selftest")
         return selftest(instance);
     bool waking = option == L"/wake";
-    HANDLE lock =
-        CreateMutexW(nullptr, FALSE, waking ? L"Local\\LightControlRoom.Wake" : L"Local\\LightControlRoom.Single");
-    if (!lock)
-        return 10;
-    if (GetLastError() == ERROR_ALREADY_EXISTS)
-    {
-        if (wstring(arg).find(L"/admin ") != 0)
-            return 10;
-        CloseHandle(lock);
-        Sleep(300);
-        lock = CreateMutexW(nullptr, FALSE, L"Local\\LightControlRoom.Single");
-        if (!lock || GetLastError() == ERROR_ALREADY_EXISTS)
-            return 10;
-    }
     if (option == L"/restore" || waking)
     {
+        if (!waking && !admin())
+            tray::startSilent();
+        HANDLE recovery = CreateMutexW(nullptr, FALSE, L"Local\\LightControlRoom.Recovery");
+        if (!recovery || GetLastError() == ERROR_ALREADY_EXISTS)
+            return 10;
         try
         {
             if (!loadScene().mask || (waking && !startupEnabled()))
@@ -698,8 +729,36 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR arg, int)
             return 16;
         }
     }
-    auto result = DialogBoxParamW(instance, MAKEINTRESOURCE(1), nullptr, dialog, (LPARAM)arg);
+    tray::silent = option == L"/tray";
+    if (tray::silent && admin())
+        return 4;
+    if (!admin())
+    {
+        int launch = tray::beginLaunch();
+        if (launch != -1)
+        {
+            tray::releaseGate();
+            return launch;
+        }
+    }
+    INT_PTR result = 0;
+    if (tray::silent)
+    {
+        // A modeless dialog stays hidden until the first explicit open.
+        HWND w = CreateDialogParamW(instance, MAKEINTRESOURCE(1), nullptr, dialog, (LPARAM)arg);
+        if (!w)
+            result = -1;
+        MSG msg{};
+        while (w && GetMessageW(&msg, nullptr, 0, 0) > 0)
+            if (!IsDialogMessageW(w, &msg))
+            {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+    }
+    else
+        result = DialogBoxParamW(instance, MAKEINTRESOURCE(1), nullptr, dialog, (LPARAM)arg);
+    tray::releaseGate();
     DeleteObject(heading);
-    CloseHandle(lock);
     return (int)result;
 }
