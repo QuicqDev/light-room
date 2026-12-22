@@ -1,0 +1,65 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build x64, run self-tests and package MSI
+        shell: pwsh
+        run: |
+          $version = '0.0.0'
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
+          .\packaging\build.ps1 -Version $version
+      - name: Verify installer contents
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'extracted'
+          $process = Start-Process msiexec.exe -ArgumentList "/a `"$PWD\dist\LightControlRoom.msi`" /qn TARGETDIR=`"$target`"" -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode) { throw "MSI extraction failed $($process.ExitCode)" }
+          $files = @(Get-ChildItem $target -Recurse -Filter LightControlRoom.exe)
+          if ($files.Count -ne 1 -or (Get-FileHash $files[0].FullName).Hash -ne (Get-FileHash dist\LightControlRoom.exe).Hash) {
+            throw 'MSI payload differs from the standalone EXE'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: light-control-room-x64
+          path: |
+            dist/LightControlRoom.exe
+            dist/LightControlRoom.msi
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: light-control-room-x64
+          path: dist
+      - name: Publish verified Windows binaries
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Light Control Room $GITHUB_REF_NAME" \
+            --notes "Windows x64. Choose the MSI for Start menu installation or the EXE to run directly. Both are unsigned. Requires the exact OpenRGB build and supported hardware listed in the [setup guide](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md). RAM control also requires PawnIO and administrator approval." \
+            LightControlRoom.exe LightControlRoom.msi SHA256SUMS.txt

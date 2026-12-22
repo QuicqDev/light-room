@@ -1,0 +1,13 @@
+*.exe
+*.obj
+*.res
+*.pdb
+qa.png
+qa.raw
+build/
+dist/
+*.msi
+*.wixobj
+*.wixpdb
+ram-check/
+.vs/

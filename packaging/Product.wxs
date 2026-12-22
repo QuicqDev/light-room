@@ -1,0 +1,24 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" UpgradeCode="54FA2669-6BCA-4BAC-A39B-B6768C88CC2B"
+           Name="Light Control Room" Language="1033" Version="$(var.Version)" Manufacturer="QuicqDev">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Light Control Room is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Light Control Room">
+          <Component Id="Application" Guid="D214613C-B83F-4D08-96C4-CF64B4170B29" Win64="yes">
+            <File Id="App" Source="dist\LightControlRoom.exe" KeyPath="yes">
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Light Control Room"
+                        WorkingDirectory="INSTALLDIR" Advertise="yes" />
+            </File>
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Light Control Room" Level="1">
+      <ComponentRef Id="Application" />
+    </Feature>
+  </Product>
+</Wix>
