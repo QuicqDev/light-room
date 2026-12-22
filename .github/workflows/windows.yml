@@ -39,7 +39,7 @@ jobs:
           "APP_VERSION=$version" >> $env:GITHUB_ENV
       - name: Authenticate with Azure via OIDC
         if: env.SIGN == 'true'
-        uses: azure/login@v2.3.2
+        uses: azure/login@v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
