@@ -42,7 +42,7 @@ jobs:
         run: call test-stream.cmd
       - name: Authenticate with Azure via OIDC
         if: env.SIGN == 'true'
-        uses: azure/login@v3.1.0
+        uses: azure/login@v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
